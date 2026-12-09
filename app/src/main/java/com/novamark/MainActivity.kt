@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -61,7 +62,7 @@ class MainActivity:ComponentActivity(){
 }
 data class Stats(val cpu:Float,val cores:List<Float>,val used:Float,val total:Float,val cpuTemp:Float?,val batteryTemp:Float?,val gpu:Float?,val mhz:List<Int>)
 private class CpuSampler{
- private var previous:LongArray?=null
+ private var previous:Array<LongArray>?=null
  fun sample():Pair<Float,List<Float>>{
   val parsed=runCatching{
    File("/proc/stat").bufferedReader().useLines{lines->
@@ -133,4 +134,5 @@ private val dark=Color(0xFF080B14);private val card=Color(0xFF121827);private va
 @Composable private fun Metric(title:String,value:String,sub:String,tint:Color,modifier:Modifier=Modifier){Card(modifier,colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,color=tint,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(value,color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Black);Text(sub,color=gray,fontSize=10.sp)
  val pct=value.removeSuffix("%").toFloatOrNull()?.div(100f)?.coerceIn(0f,1f)
  if(pct!=null){val anim by animateFloatAsState(targetValue=pct,animationSpec=tween(650),label="metric-meter");Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF283146),RoundedCornerShape(8.dp))){Box(Modifier.fillMaxWidth(anim).fillMaxHeight().background(tint,RoundedCornerShape(8.dp)))}}}}
+}
 @Composable private fun Graph(title:String,values:List<Float>,tint:Color){Card(colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){Text(title,color=tint,fontWeight=FontWeight.Bold,fontSize=11.sp);Canvas(Modifier.fillMaxWidth().height(88.dp)){val p=Path();values.forEachIndexed{i,v->val x=if(values.size<2)0f else size.width*i/(values.size-1);val y=size.height-v.coerceIn(0f,100f)/100f*size.height;if(i==0)p.moveTo(x,y)else p.lineTo(x,y)};drawPath(p,tint,style=Stroke(width=3.dp.toPx()))};Text("60-second history",color=gray,fontSize=10.sp)}}}
