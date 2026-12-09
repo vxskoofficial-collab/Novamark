@@ -6,10 +6,10 @@ NovaMark is an Android performance benchmark focused on **GPU graphics, CPU comp
 
 ## Modules
 
-- **GPU** — OpenGL ES 3.x rendering workload and device renderer information.
+- **GPU** — graphics test is planned; the current alpha does not yet run a GPU workload or produce a GPU score.
 - **CPU** — repeatable compute workload with elapsed-time reporting.
 - **RAM** — allocation/copy throughput estimate.
-- **Leaderboard** — planned remote score submission; requires a backend and anti-cheat/validation work.
+- **Leaderboard** — not connected in this alpha; a backend and score validation are still required.
 
 ## Build APK
 
