@@ -53,7 +53,7 @@ class MainActivity:ComponentActivity(){
   return Stats(cpu.first,cpu.second,used/1048576f,mi.totalMem/1048576f,temp,battery,gpu,mhz)
  }
 }
-private data class Stats(val cpu:Float,val cores:List<Float>,val used:Float,val total:Float,val cpuTemp:Float?,val batteryTemp:Float?,val gpu:Float?,val mhz:List<Int>)
+data class Stats(val cpu:Float,val cores:List<Float>,val used:Float,val total:Float,val cpuTemp:Float?,val batteryTemp:Float?,val gpu:Float?,val mhz:List<Int>)
 private class CpuSampler{
  private var previous:List<List<Long>>?=null
  fun sample():Pair<Float,List<Float>>{
