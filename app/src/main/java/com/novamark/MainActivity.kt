@@ -9,6 +9,12 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -55,14 +61,28 @@ class MainActivity:ComponentActivity(){
 }
 data class Stats(val cpu:Float,val cores:List<Float>,val used:Float,val total:Float,val cpuTemp:Float?,val batteryTemp:Float?,val gpu:Float?,val mhz:List<Int>)
 private class CpuSampler{
- private var previous:List<List<Long>>?=null
+ private var previous:LongArray?=null
  fun sample():Pair<Float,List<Float>>{
-  val rows=runCatching{File("/proc/stat").readLines().filter{it.startsWith("cpu")}}.getOrDefault(emptyList())
-  val now=rows.mapNotNull{row->val p=row.trim().split(Regex("\\s+"));val n=p.drop(1).mapNotNull{it.toLongOrNull()};if(n.size>=4)listOf(n.sum(),n[3]+(n.getOrNull(4)?:0L))else null}
-  val old=previous;previous=now
-  if(old==null||old.size!=now.size)return 0f to emptyList()
-  val loads=now.indices.map{i->val total=(now[i][0]-old[i][0]).coerceAtLeast(0L);val idle=(now[i][1]-old[i][1]).coerceAtLeast(0L);if(total>0)((total-idle).toFloat()/total*100f).coerceIn(0f,100f)else 0f}
-  return (loads.firstOrNull()?:0f) to loads.drop(1)
+  val parsed=runCatching{
+   File("/proc/stat").bufferedReader().useLines{lines->
+    lines.filter{it.startsWith("cpu ")||it.matches(Regex("cpu[0-9]+\\s+.*"))}.mapNotNull{line->
+     val parts=line.trim().split(Regex("\\s+"));val values=parts.drop(1).mapNotNull{it.toLongOrNull()}
+     if(values.size<4)null else{
+      // Count Linux user/nice/system/idle/iowait/irq/softirq/steal; guest time is already included.
+      val fields=values.take(8);val total=fields.sum();val idle=values[3]+(values.getOrNull(4)?:0L)
+      longArrayOf(total,idle)
+     }
+    }.toList()
+   }
+  }.getOrNull()?:return Float.NaN to emptyList()
+  if(parsed.isEmpty())return Float.NaN to emptyList()
+  val now=parsed.map{it[0] to it[1]};val old=previous;previous=now.map{longArrayOf(it.first,it.second)}.toTypedArray()
+  if(old==null||old.size!=now.size)return Float.NaN to emptyList()
+  fun load(i:Int):Float{
+   val total=(now[i].first-old[i][0]).coerceAtLeast(0L);val idle=(now[i].second-old[i][1]).coerceAtLeast(0L)
+   return if(total>0)((total-idle).toFloat()/total*100f).coerceIn(0f,100f)else Float.NaN
+  }
+  return load(0) to (1 until now.size).map{load(it)}
  }
 }
 private val dark=Color(0xFF080B14);private val card=Color(0xFF121827);private val violet=Color(0xFF9B5CFF);private val blue=Color(0xFF38E8FF);private val gray=Color(0xFF9AA5BD)
@@ -71,17 +91,18 @@ private val dark=Color(0xFF080B14);private val card=Color(0xFF121827);private va
  var s by remember{mutableStateOf(Stats(0f,emptyList(),0f,0f,null,null,null,emptyList()))}
  var cpuH by remember{mutableStateOf(List(60){0f})};var ramH by remember{mutableStateOf(List(60){0f})};var gpuH by remember{mutableStateOf(List(60){0f})}
  var running by remember{mutableStateOf(false)};var cpuScore by remember{mutableStateOf("--")};var ramScore by remember{mutableStateOf("--")};var gpuScore by remember{mutableStateOf("--")};var status by remember{mutableStateOf("LIVE MONITORING ACTIVE")}
- LaunchedEffect(Unit){while(true){val v=withContext(Dispatchers.IO){a.sample()};s=v;cpuH=(cpuH+v.cpu).takeLast(60);ramH=(ramH+(if(v.total>0)v.used/v.total*100f else 0f)).takeLast(60);gpuH=(gpuH+(v.gpu?:0f)).takeLast(60);delay(1000)}}
+ LaunchedEffect(Unit){while(true){val v=withContext(Dispatchers.IO){a.sample()};s=v;cpuH=(cpuH+(if(v.cpu.isFinite())v.cpu else 0f)).takeLast(60);ramH=(ramH+(if(v.total>0)v.used/v.total*100f else 0f)).takeLast(60);gpuH=(gpuH+(v.gpu?:0f)).takeLast(60);delay(1000)}}
  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF17112D),dark,dark)))){
   LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-   item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("NOVAMARK",color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp);Text("ANDROID TASK MANAGER • PERFORMANCE LAB",color=blue,fontSize=10.sp)};Text("ALPHA",color=violet,fontWeight=FontWeight.Bold)}}
+   item{Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("NOVAMARK",color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp);Text("ANDROID TASK MANAGER • PERFORMANCE LAB",color=blue,fontSize=10.sp)};val pulse=rememberInfiniteTransition(label="live-pulse").animateFloat(initialValue=0.35f,targetValue=1f,animationSpec=infiniteRepeatable(tween(900),RepeatMode.Reverse),label="pulse").value
+ Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(7.dp).background(blue.copy(alpha=pulse),RoundedCornerShape(50)));Text("LIVE",color=blue,fontWeight=FontWeight.Bold,fontSize=11.sp)}}}
    item{Card(colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
     Text(Build.MANUFACTURER.uppercase()+" • "+Build.MODEL,color=Color.White,fontWeight=FontWeight.Bold)
     Text("Android "+Build.VERSION.RELEASE+" • "+Build.HARDWARE,color=gray,fontSize=12.sp)
     Text("CPU cores: "+Runtime.getRuntime().availableProcessors()+" • Clock: "+(s.mhz.maxOrNull()?.toString()?.plus(" MHz")?:"N/A"),color=gray,fontSize=12.sp)
    }}}
    item{Text("LIVE TASK MANAGER",color=Color.White,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}
-   item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("CPU","%.0f%%".format(s.cpu),"System load",blue,Modifier.weight(1f));Metric("RAM",if(s.total>0)"%.0f%%".format(s.used/s.total*100f)else"--",if(s.total>0)s.used.toInt().toString()+" / "+s.total.toInt()+" MB" else"Unavailable",violet,Modifier.weight(1f))}}
+   item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("CPU",if(s.cpu.isFinite())"%.0f%%".format(s.cpu)else"N/A",if(s.cpu.isFinite())"System load"else"Sampling unavailable",blue,Modifier.weight(1f));Metric("RAM",if(s.total>0)"%.0f%%".format(s.used/s.total*100f)else"--",if(s.total>0)s.used.toInt().toString()+" / "+s.total.toInt()+" MB" else"Unavailable",violet,Modifier.weight(1f))}}
    item{Graph("CPU LOAD • 60 SEC",cpuH,blue)}
    item{Card(colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
     Text("PER-CORE CPU",color=blue,fontWeight=FontWeight.Bold,fontSize=12.sp)
@@ -109,5 +130,7 @@ private val dark=Color(0xFF080B14);private val card=Color(0xFF121827);private va
  }
  LaunchedEffect(running){if(running){val result=withContext(Dispatchers.Default){Triple(a.nativeCpuBench(5,Runtime.getRuntime().availableProcessors().coerceAtLeast(1)),a.nativeRamBench(96),a.nativeGpuBench(720,1280,120))};cpuScore="%.0f".format(result.first);ramScore="%.2f".format(result.second);gpuScore=if(result.third>0)"%.1f".format(result.third)else"N/A";status="COMPLETE • DEVICE-DEPENDENT RESULTS";running=false}}
 }
-@Composable private fun Metric(title:String,value:String,sub:String,tint:Color,modifier:Modifier=Modifier){Card(modifier,colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,color=tint,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(value,color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Black);Text(sub,color=gray,fontSize=10.sp)}}}
+@Composable private fun Metric(title:String,value:String,sub:String,tint:Color,modifier:Modifier=Modifier){Card(modifier,colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,color=tint,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(value,color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Black);Text(sub,color=gray,fontSize=10.sp)
+ val pct=value.removeSuffix("%").toFloatOrNull()?.div(100f)?.coerceIn(0f,1f)
+ if(pct!=null){val anim by animateFloatAsState(targetValue=pct,animationSpec=tween(650),label="metric-meter");Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF283146),RoundedCornerShape(8.dp))){Box(Modifier.fillMaxWidth(anim).fillMaxHeight().background(tint,RoundedCornerShape(8.dp)))}}}}
 @Composable private fun Graph(title:String,values:List<Float>,tint:Color){Card(colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(20.dp)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){Text(title,color=tint,fontWeight=FontWeight.Bold,fontSize=11.sp);Canvas(Modifier.fillMaxWidth().height(88.dp)){val p=Path();values.forEachIndexed{i,v->val x=if(values.size<2)0f else size.width*i/(values.size-1);val y=size.height-v.coerceIn(0f,100f)/100f*size.height;if(i==0)p.moveTo(x,y)else p.lineTo(x,y)};drawPath(p,tint,style=Stroke(width=3.dp.toPx()))};Text("60-second history",color=gray,fontSize=10.sp)}}}
