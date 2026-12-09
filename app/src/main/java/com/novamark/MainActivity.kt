@@ -42,7 +42,7 @@ private fun NovaMarkScreen(activity: MainActivity) {
     var cpu by remember { mutableStateOf("--") }
     var ram by remember { mutableStateOf("--") }
     var status by remember { mutableStateOf("READY TO TEST") }
-    val glInfo = remember { runCatching { GLES30.glGetString(GLES30.GL_RENDERER) }.getOrNull() ?: "OpenGL ES renderer detected on test start" }
+    val glInfo = remember { runCatching { GLES30.glGetString(GLES30.GL_RENDERER) }.getOrNull() ?: "GPU renderer will be queried when graphics test is added" }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF15112B), Ink, Ink))).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -75,7 +75,6 @@ private fun NovaMarkScreen(activity: MainActivity) {
         Button(onClick = {
             if (!running) {
                 running = true; status = "RUNNING CPU + MEMORY TEST"
-                androidx.compose.runtime.LaunchedEffect(Unit) { }
             }
         }, enabled = !running, modifier = Modifier.fillMaxWidth().height(58.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple), shape = RoundedCornerShape(18.dp)) {
             Text(if (running) "TEST RUNNING…" else "RUN QUICK TEST", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
